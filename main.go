@@ -278,7 +278,12 @@ func run(host string, port int) int {
 			break
 		}
 		if errors.Is(err, errNotApx) {
+			// something answered that isn't apx — usually a web proxy: try the same session over wss://
 			notApx = true
+			if c2, err2 := DialWeb(host, p, 8*time.Second); err2 == nil {
+				conn, used = c2, p
+				break
+			}
 		}
 	}
 	if conn == nil {

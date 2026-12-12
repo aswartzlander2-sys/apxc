@@ -6,6 +6,10 @@ package main
 
 import (
 	"bufio"
+	"context"
+	"net/http"
+	"strconv"
+
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
@@ -18,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/coder/websocket"
 	"io"
 	"net"
 	"strings"
@@ -56,6 +61,35 @@ func Dial(addr string, timeout time.Duration) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	return handshake(c)
+}
+
+// DialWeb runs the same session inside a WebSocket (wss://host:port/apx, then ws://), for servers
+// behind web proxies that only pass web traffic.
+func DialWeb(host string, port int, timeout time.Duration) (*Conn, error) {
+	var last error
+	for _, scheme := range []string{"wss", "ws"} {
+		u := fmt.Sprintf("%s://%s/apx", scheme, net.JoinHostPort(host, strconv.Itoa(port)))
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ws, _, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: http.Header{"User-Agent": {"apxc/" + Version}}})
+		cancel()
+		if err != nil {
+			last = err
+			continue
+		}
+		ws.SetReadLimit(2 << 20)
+		c := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
+		conn, err := handshake(c)
+		if err == nil {
+			return conn, nil
+		}
+		last = err
+	}
+	return nil, last
+}
+
+func handshake(c net.Conn) (*Conn, error) {
+	var err error
 	c.SetDeadline(time.Now().Add(8 * time.Second))
 	eph, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
