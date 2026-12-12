@@ -57,7 +57,8 @@ elif [ "$(id -u)" = 0 ]; then dest=/usr/local/bin
 else dest="$HOME/.local/bin"; fi
 mkdir -p "$dest"
 mv "$tmp/apxc" "$dest/apxc"
-ok "installed $dest/apxc"
+ln -sf apxc "$dest/axpc" 2>/dev/null || true   # the easy typo works too
+ok "installed $dest/apxc (axpc works too)"
 
 mkdir -p "$HOME/.apxc" && chmod 700 "$HOME/.apxc"
 umask 077; printf '%s\n' "$TOKEN" > "$HOME/.apxc/token"
