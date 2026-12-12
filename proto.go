@@ -25,6 +25,9 @@ import (
 	"time"
 )
 
+// something accepted the connection but never spoke apx (e.g. a relay with no forwarding for the port)
+var errNotApx = errors.New("not an apx server")
+
 const (
 	tJSON = 1
 	tData = 2
@@ -53,7 +56,7 @@ func Dial(addr string, timeout time.Duration) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.SetDeadline(time.Now().Add(15 * time.Second))
+	c.SetDeadline(time.Now().Add(8 * time.Second))
 	eph, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
 		c.Close()
@@ -68,11 +71,11 @@ func Dial(addr string, timeout time.Duration) (*Conn, error) {
 	hs := make([]byte, 4+32+32+64)
 	if _, err := io.ReadFull(r, hs); err != nil {
 		c.Close()
-		return nil, errors.New("that address doesn't answer like an apx server")
+		return nil, errNotApx
 	}
 	if string(hs[:4]) != string(magic) {
 		c.Close()
-		return nil, errors.New("that address doesn't answer like an apx server")
+		return nil, errNotApx
 	}
 	sEph, host, sig := hs[4:36], ed25519.PublicKey(append([]byte{}, hs[36:68]...)), hs[68:]
 	transcript := append(append([]byte("apx-handshake-v1"), cEph...), sEph...)

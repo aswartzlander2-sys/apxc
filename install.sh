@@ -15,9 +15,26 @@ say()  { printf '  %s\n' "$*"; }
 ok()   { printf '  %s✔%s %s\n' "$G" "$N" "$*"; }
 die()  { printf '\n  %s✘ %s%s\n\n' "$R" "$*" "$N" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# The Antiplex logo, shaded grey → white (plain when there's no colour terminal)
+logo() {
+  i=0
+  for l in \
+'   ██████╗             ██╗     ██╗           ██╗' \
+'  ██╔═══██╗ ███████╗ ████████╗ ╚═╝ ███████╗  ██║   ████╗   ███╗ ███╗' \
+'  ████████║ ██╔═══██╗╚═██╔═══╝ ██╗ ██╔═══██╗ ██║ ████████╗ ╚██████╔╝' \
+'  ██╔═══██║ ██║   ██║  ██║     ██║ ██║   ██║ ██║ ██╔═════╝ ██╔═══██╗' \
+'  ██║   ██║ ██║   ██║  ╚█████╗ ██║ ███████╔╝ ██║ ╚███████╗ ██║   ██║' \
+'  ╚═╝   ╚═╝ ╚═╝   ╚═╝   ╚════╝ ╚═╝ ██╔════╝  ╚═╝  ╚══════╝ ╚═╝   ╚═╝' \
+'                                   ██║' \
+'                                   ╚═╝'; do
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then v=$((130 + i * 17)); printf '  \033[38;2;%d;%d;%dm%s\033[0m\n' "$v" "$v" "$v" "$l"
+    else printf '  %s\n' "$l"; fi
+    i=$((i + 1))
+  done
+}
 
-printf '\n'
-printf '  %s▲ A N T I P L E X%s   %sapxc installer%s\n\n' "$B" "$N" "$D" "$N"
+printf '\n'; logo
+printf '  %sapxc installer · the client for apx servers%s\n\n' "$D" "$N"
 
 TOKEN="${APXC_TOKEN:-${GH_TOKEN:-${GITHUB_TOKEN:-}}}"
 [ -z "$TOKEN" ] && have gh && TOKEN=$(gh auth token 2>/dev/null || true)

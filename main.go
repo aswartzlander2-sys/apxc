@@ -49,6 +49,9 @@ Usage:
 
 func main() {
 	args := os.Args[1:]
+	if len(args) == 0 && term.IsTerminal(int(os.Stdin.Fd())) {
+		os.Exit(homeMenu())
+	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		usage()
 		return
@@ -110,20 +113,142 @@ func main() {
 	}
 
 	update(false) // quiet background-style check (at most every few hours)
+	os.Exit(connect(host, port))
+}
 
+// connect runs one session in raw mode and restores the terminal afterwards.
+func connect(host string, port int) int {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		fmt.Fprintln(os.Stderr, "  ✘ apxc needs to run in a terminal")
-		os.Exit(1)
+		return 1
 	}
 	old, err := term.MakeRaw(int(os.Stdin.Fd()))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "  ✘ could not use this terminal:", err)
-		os.Exit(1)
+		return 1
 	}
 	code := run(host, port)
 	out(cShow + cReset)
 	term.Restore(int(os.Stdin.Fd()), old)
-	os.Exit(code)
+	return code
+}
+
+// homeMenu is "apxc" on its own: connect, saved servers, update, forget, version.
+func homeMenu() int {
+	update(false)
+	for {
+		fd := int(os.Stdin.Fd())
+		old, err := term.MakeRaw(fd)
+		if err != nil {
+			usage()
+			return 1
+		}
+		kb := &keys{}
+		head := func() { banner(fmt.Sprintf("apxc v%s · the client for apx servers", Version)) }
+		items := []item{{"Connect to a server", "type its address", "connect"}}
+		saved := savedHosts()
+		for _, h := range saved {
+			items = append(items, item{h.host, "saved server", "saved:" + h.addr})
+		}
+		items = append(items, item{"Update apxc", "get the newest version", "update"}, item{"Forget a server", "after it was reinstalled", "forget"},
+			item{"Version", "apxc " + Version, "version"}, item{"Quit", "", "quit"})
+		choice := menu(kb, head, "What do you want to do?", items)
+		switch {
+		case choice == "" || choice == "quit":
+			clear()
+			term.Restore(fd, old)
+			return 0
+		case choice == "connect":
+			clear()
+			head()
+			out("  " + cB + cWht + "Connect to a server" + cReset + "\n  " + cDim + "Esc to go back" + cReset + "\n\n")
+			h, ok1 := field(kb, "Address:", false, 253)
+			if !ok1 || strings.TrimSpace(h) == "" {
+				term.Restore(fd, old)
+				continue
+			}
+			p, ok2 := field(kb, "Port (Enter for the usual):", false, 5)
+			if !ok2 {
+				term.Restore(fd, old)
+				continue
+			}
+			term.Restore(fd, old)
+			port, _ := strconv.Atoi(strings.TrimSpace(p))
+			connect(strings.Trim(strings.TrimSpace(h), "[]"), port)
+			pauseMenu()
+		case strings.HasPrefix(choice, "saved:"):
+			term.Restore(fd, old)
+			hp := strings.TrimPrefix(choice, "saved:")
+			h, ps, _ := net.SplitHostPort(hp)
+			port, _ := strconv.Atoi(ps)
+			connect(h, port)
+			pauseMenu()
+		case choice == "update":
+			term.Restore(fd, old)
+			clear()
+			head()
+			if err := update(true); err != nil {
+				fmt.Println("  ✘ " + err.Error())
+			}
+			pauseMenu()
+		case choice == "forget":
+			if len(saved) == 0 {
+				clear()
+				head()
+				info("No saved servers.")
+				pause(kb, "press any key to go back")
+				term.Restore(fd, old)
+				continue
+			}
+			var fi []item
+			for _, s := range saved {
+				fi = append(fi, item{s.host, "forget its saved identity", s.addr})
+			}
+			v := menu(kb, head, "Forget which server?", fi)
+			term.Restore(fd, old)
+			if v != "" {
+				clear()
+				head()
+				forget(v)
+				pauseMenu()
+			}
+		case choice == "version":
+			clear()
+			head()
+			out("  apxc " + Version + "\n")
+			pause(kb, "press any key to go back")
+			term.Restore(fd, old)
+		default:
+			term.Restore(fd, old)
+		}
+	}
+}
+
+func pauseMenu() {
+	fd := int(os.Stdin.Fd())
+	if old, err := term.MakeRaw(fd); err == nil {
+		kb := &keys{}
+		pause(kb, "press any key to go back to the menu")
+		term.Restore(fd, old)
+	}
+}
+
+type savedHost struct{ addr, host string }
+
+func savedHosts() []savedHost {
+	b, _ := os.ReadFile(knownFile())
+	var out []savedHost
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) == 2 {
+			h, _, err := net.SplitHostPort(f[0])
+			if err != nil {
+				h = f[0]
+			}
+			out = append(out, savedHost{f[0], h})
+		}
+	}
+	return out
 }
 
 func run(host string, port int) int {
@@ -139,20 +264,31 @@ func run(host string, port int) int {
 	}
 	var conn *Conn
 	var used int
+	if _, err := net.LookupHost(host); err != nil {
+		out("\n")
+		bad("There is no path to " + host + ".")
+		out("  " + cDim + "That name couldn’t be found. Check the spelling, or use the server’s IP address." + cReset + "\n\n")
+		return 1
+	}
+	notApx := false
 	for _, p := range ports {
 		c, err := Dial(net.JoinHostPort(host, strconv.Itoa(p)), 6*time.Second)
 		if err == nil {
 			conn, used = c, p
 			break
 		}
+		if errors.Is(err, errNotApx) {
+			notApx = true
+		}
 	}
 	if conn == nil {
 		out("\n")
 		bad("There is no path to " + host + ".")
-		if port == 0 {
-			out("  " + cDim + "No apx server answered on port 515 or 915." + cReset + "\n\n")
+		if notApx {
+			out("  " + cDim + "Something answered, but it isn’t an apx server — if that address is a router or relay," + cReset + "\n")
+			out("  " + cDim + "it needs to forward the apx ports to the computer running Antiplex." + cReset + "\n\n")
 		} else {
-			out("  " + cDim + "No apx server answered on port " + strconv.Itoa(port) + "." + cReset + "\n\n")
+			out("  " + cDim + "No apx server is reachable there." + cReset + "\n\n")
 		}
 		return 1
 	}
@@ -164,7 +300,7 @@ func run(host string, port int) int {
 	switch known := knownHost(addr); {
 	case known == "":
 		out("\n")
-		warn("First time connecting to " + addr + ".")
+		warn("First time connecting to " + host + ".")
 		out("  Server identity: " + cB + fp + cReset + "\n")
 		out("  " + cDim + "If you were given this fingerprint by the server's owner, check that it matches." + cReset + "\n\n")
 		if !confirm(kb, "Trust this server and continue?") {
@@ -175,10 +311,10 @@ func run(host string, port int) int {
 	case known != fp:
 		clear()
 		head()
-		bad("THE IDENTITY OF " + addr + " HAS CHANGED.")
+		bad("THE IDENTITY OF " + host + " HAS CHANGED.")
 		out("\n  Someone could be pretending to be this server, or it was reinstalled.\n")
 		out("  Saved:  " + known + "\n  Now:    " + fp + "\n\n")
-		out("  If you know the server was reinstalled, run " + cB + "apxc forget " + addr + cReset + " and connect again.\n\n")
+		out("  If you know the server was reinstalled, run " + cB + "apxc forget " + host + cReset + " and connect again.\n\n")
 		return 1
 	}
 
@@ -191,7 +327,7 @@ func run(host string, port int) int {
 	}
 	name, _ := hello["name"].(string)
 	signup, _ := hello["signup"].(bool)
-	head = func() { banner(fmt.Sprintf("apxc v%s · %s · %s", Version, safeText(name), addr)) }
+	head = func() { banner(fmt.Sprintf("apxc v%s · %s · %s", Version, safeText(name), host)) }
 
 	for {
 		items := []item{}
@@ -277,7 +413,7 @@ func run(host string, port int) int {
 		}
 		if okv, _ := res["ok"].(bool); !okv {
 			m, _ := res["message"].(string)
-			if m == "" || choice == "login" {
+			if adm, _ := res["admin"].(bool); !adm && (m == "" || choice == "login") {
 				m = rejected
 			}
 			bad(safeText(m))

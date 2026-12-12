@@ -5,8 +5,21 @@
 #   irm -Headers $h https://raw.githubusercontent.com/aswartzlander2-sys/apxc/main/install.ps1 | iex
 $ErrorActionPreference = 'Stop'
 $Repo = 'aswartzlander2-sys/apxc'
-Write-Host ""
-Write-Host "  ▲ A N T I P L E X   apxc installer" -ForegroundColor White
+# The Antiplex logo, shaded grey to white
+$axLogo = @(
+'   ██████╗             ██╗     ██╗           ██╗',
+'  ██╔═══██╗ ███████╗ ████████╗ ╚═╝ ███████╗  ██║   ████╗   ███╗ ███╗',
+'  ████████║ ██╔═══██╗╚═██╔═══╝ ██╗ ██╔═══██╗ ██║ ████████╗ ╚██████╔╝',
+'  ██╔═══██║ ██║   ██║  ██║     ██║ ██║   ██║ ██║ ██╔═════╝ ██╔═══██╗',
+'  ██║   ██║ ██║   ██║  ╚█████╗ ██║ ███████╔╝ ██║ ╚███████╗ ██║   ██║',
+'  ╚═╝   ╚═╝ ╚═╝   ╚═╝   ╚════╝ ╚═╝ ██╔════╝  ╚═╝  ╚══════╝ ╚═╝   ╚═╝',
+'                                   ██║',
+'                                   ╚═╝')
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
+Write-Host ''
+$axShade = @('DarkGray', 'DarkGray', 'DarkGray', 'Gray', 'Gray', 'Gray', 'White', 'White')
+for ($i = 0; $i -lt $axLogo.Count; $i++) { Write-Host ('  ' + $axLogo[$i]) -ForegroundColor $axShade[$i] }
+Write-Host "  apxc installer · the client for apx servers" -ForegroundColor DarkGray
 Write-Host ""
 $Token = $env:APXC_TOKEN; if (-not $Token) { $Token = $env:GH_TOKEN }; if (-not $Token) { $Token = $env:GITHUB_TOKEN }
 if (-not $Token -and (Get-Command gh -ErrorAction SilentlyContinue)) { $Token = (gh auth token) }
@@ -31,6 +44,7 @@ if ($sums) {
   Write-Host "  ✔ downloaded and verified" -ForegroundColor Green
 }
 Move-Item -Force $tmp (Join-Path $dest 'apxc.exe')
+Copy-Item -Force (Join-Path $dest 'apxc.exe') (Join-Path $dest 'axpc.exe')   # the easy typo works too
 Unblock-File (Join-Path $dest 'apxc.exe') -ErrorAction SilentlyContinue
 $home2 = Join-Path $env:USERPROFILE '.apxc'; New-Item -ItemType Directory -Force -Path $home2 | Out-Null
 Set-Content -NoNewline -Path (Join-Path $home2 'token') -Value $Token
