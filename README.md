@@ -26,19 +26,18 @@ encrypted with AES-256-GCM.
 
 ## Install
 
-The repository is private, so the installer needs a GitHub token that can read it (your
-`gh` login, or a fine-grained token with *Contents: read* on this repo).
+No token needed while this repository is public.
 
 **Linux / macOS**
 
 ```sh
-T=$(gh auth token); curl -fsSL -H "Authorization: token $T" https://raw.githubusercontent.com/aswartzlander2-sys/apxc/main/install.sh | APXC_TOKEN=$T sh
+curl -fsSL https://raw.githubusercontent.com/aswartzlander2-sys/apxc/main/install.sh | sh
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-$env:APXC_TOKEN = (gh auth token); irm -Headers @{ Authorization = "token $env:APXC_TOKEN" } https://raw.githubusercontent.com/aswartzlander2-sys/apxc/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/aswartzlander2-sys/apxc/main/install.ps1 | iex
 ```
 
 apxc updates itself: it checks this repo's releases at most every 6 hours (`apxc update` checks

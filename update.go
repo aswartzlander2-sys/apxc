@@ -64,19 +64,15 @@ func update(force bool) error {
 		}
 	}
 	os.WriteFile(stamp, []byte(time.Now().UTC().Format(time.RFC3339)), 0o600)
-	tok := token()
-	if tok == "" {
-		if force {
-			return fmt.Errorf("no GitHub token: run the installer again, or set APXC_TOKEN")
-		}
-		return errNoToken
-	}
+	tok := token() // optional while the repository is public
 	cl := &http.Client{Timeout: 4 * time.Second}
 	if force {
 		cl.Timeout = 60 * time.Second
 	}
 	req, _ := http.NewRequest("GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
-	req.Header.Set("Authorization", "Bearer "+tok)
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	res, err := cl.Do(req)
 	if err != nil {
@@ -117,7 +113,9 @@ func update(force bool) error {
 	}
 	fmt.Printf("  · updating apxc %s → %s…\n", Version, strings.TrimPrefix(rel.Tag, "v"))
 	req, _ = http.NewRequest("GET", url, nil)
-	req.Header.Set("Authorization", "Bearer "+tok)
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	req.Header.Set("Accept", "application/octet-stream")
 	cl.Timeout = 5 * time.Minute
 	dl, err := cl.Do(req)
